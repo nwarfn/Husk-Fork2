@@ -1,0 +1,79 @@
+name: Build Husk IPA and Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/app/**"
+      - "scripts/**"
+      - "patches/**"
+      - ".github/workflows/build-ipa.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build iOS IPA
+    runs-on: macos-15-intel
+    timeout-minutes: 360
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install native build dependencies
+        run: |
+          brew update
+          brew install autoconf automake cmake gettext libtool meson ninja pkg-config xcodegen nasm yasm rust
+
+      - name: Install Rust iOS target
+        run: rustup target add aarch64-apple-ios
+
+      - name: Build Husk and package IPA
+        env:
+          HUSK_KERNARIUM: "0"
+          JOBS: "3"
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/ci_build.sh "$GITHUB_WORKSPACE/build/Husk.ipa"
+          test -s build/Husk.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Husk-iOS-IPA
+          path: build/Husk.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build-ipa]
+    if: needs.build-ipa.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: Husk-iOS-IPA
+          path: release-assets
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Husk iOS Build ${{ github.run_number }}
+          body: |
+            Unsigned iOS/iPadOS IPA built from this repository.
+
+            Install using a compatible sideloading tool and sign it with your own Apple account/certificate. This is not an App Store-signed build.
+          files: release-assets/*
+          fail_on_unmatched_files: true
