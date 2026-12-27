@@ -49,7 +49,7 @@ jobs:
 
       - name: Install native build dependencies
         run: |
-          brew install autoconf automake cmake gettext libtool meson ninja pkg-config xcodegen nasm yasm rust
+          brew install autoconf automake cmake gettext libtool meson ninja pkg-config xcodegen nasm yasm rust qemu
 
       - name: Install Python modules required by virglrenderer
         run: python3 -m pip install --break-system-packages PyYAML
