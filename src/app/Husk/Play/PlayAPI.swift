@@ -274,10 +274,28 @@ enum PlayAPI {
             req.httpBody = body
             req.setValue("application/x-protobuf", forHTTPHeaderField: "Content-Type")
         }
-        let (data, response) = try await urlSession.data(for: req)
+        // Play can temporarily rate-limit clients. Respect Retry-After and back off instead of
+        // immediately repeating requests or presenting a transient 429 as a permanent failure.
+        var data: Data
+        var response: URLResponse
+        var retry = 0
+        while true {
+            (data, response) = try await urlSession.data(for: req)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (code == 429 || code == 503), retry < 2 else { break }
+            let retryAfter = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After").flatMap { Double($0) }
+                ?? Double(retry + 1) * 2
+            retry += 1
+            let delay = min(max(retryAfter, 1), 15)
+            HuskLog.log("store", "Google Play returned HTTP \(code); retrying in \(delay)s (attempt \(retry)/2)")
+            try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let wrapper = ProtoMessage(data)
         if status == 401 { throw PlayError("Google Play's session has ended; signing in again.") }
+        if status == 429 {
+            throw PlayError("Google Play is temporarily rate-limiting requests (HTTP 429). Wait a few minutes before searching or downloading again.")
+        }
         guard status == 200 else {
             let message = wrapper.message(5)?.string(1) ?? "HTTP \(status)"    // ServerCommands.displayErrorMessage
             throw PlayError("Google Play said no: \(message)")
