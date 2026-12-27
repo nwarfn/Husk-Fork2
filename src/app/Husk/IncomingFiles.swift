@@ -67,6 +67,9 @@ final class IncomingFiles: ObservableObject {
             + (ps4.isEmpty ? "" : "; \(ps4.count) PS4 game folder(s)") + (packages.isEmpty ? "" : "; \(packages.count) package(s)"))
         guard !wanted.isEmpty else {
             HuskLog.log("ui", "incoming: nothing among these is an APK, a bundle, or an OBB")
+            if ps4.isEmpty && packages.isEmpty {
+                AndroidHost.shared.say("Can't import that file", "Pick a .apk, .xapk, .apkm, .apks or .obb file.", good: false)
+            }
             return
         }
         take(wanted) { self.waiting += $0 }
@@ -216,6 +219,9 @@ final class IncomingFiles: ObservableObject {
             await MainActor.run {
                 self.preparing = nil
                 HuskLog.log("ui", "took in \(copies.count) of \(urls.count)")
+                if copies.isEmpty {
+                    AndroidHost.shared.say("Import failed", "Husk couldn't copy the file. Check free space and that it is downloaded in Files.", good: false)
+                }
                 if !copies.isEmpty { then(copies) }
             }
         }
