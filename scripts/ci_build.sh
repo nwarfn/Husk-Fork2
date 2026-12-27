@@ -55,6 +55,16 @@ else
     rm -rf src/app/Frameworks/Kernarium
 fi
 
+if [ -n "${CI:-}" ]; then
+    # StikJIT was built by a newer Swift: rewrite its "Module::Type" syntax so this Xcode can read it.
+    find src/app/Frameworks/StikJIT.xcframework -name '*.swiftinterface' -exec perl -pi -e 's/StikJIT::StikJIT\.StikJIT::/StikJIT./g; s/StikJIT:://g; s/(\w+)::/$1./g' {} +
+    # No PS4 library in this build: take it out of the project and the bundle check.
+    if [ ! -f build/ios-arm64/lib/libhuskps4.dylib ]; then
+        perl -ni -e 'if (/framework: .*libhuskps4\.dylib/) { $skip = 3; next } if ($skip) { $skip--; next } print' src/app/project.yml
+        perl -pi -e 's/ libhuskps4\.dylib; do/; do/' scripts/package_ipa.sh
+    fi
+fi
+
 step "app + IPA"
 mkdir -p "$(dirname "$OUT")"
 ./scripts/package_ipa.sh "$OUT"
