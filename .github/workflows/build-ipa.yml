@@ -1,4 +1,4 @@
-name: Build Husk IPA and Release
+name: Build Husk IPA
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build-ipa:
-    name: Build iOS IPA
+    name: Build Husk IPA
     runs-on: macos-15
     timeout-minutes: 360
     steps:
@@ -33,9 +33,6 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      # Keep compiled iOS libraries and downloaded source archives between runs.
-      # The exact key changes when the native build scripts or patches change,
-      # so cached build stamps are never reused with a different build recipe.
       - name: Restore native build cache
         uses: actions/cache@v4
         with:
@@ -74,27 +71,7 @@ jobs:
           ./scripts/ci_build.sh "$GITHUB_WORKSPACE/build/Husk.ipa"
           test -s build/Husk.ipa
 
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Husk-iOS-IPA
-          path: build/Husk.ipa
-          if-no-files-found: error
-          retention-days: 14
-
-  publish:
-    name: Publish GitHub Release
-    needs: [build-ipa]
-    if: needs.build-ipa.result == 'success'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download IPA
-        uses: actions/download-artifact@v4
-        with:
-          name: Husk-iOS-IPA
-          path: release-assets
-
-      - name: Publish release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
@@ -103,5 +80,5 @@ jobs:
             Unsigned iOS/iPadOS IPA built from this repository.
 
             Install using a compatible sideloading tool and sign it with your own Apple account/certificate. This is not an App Store-signed build.
-          files: release-assets/*
+          files: build/Husk.ipa
           fail_on_unmatched_files: true
