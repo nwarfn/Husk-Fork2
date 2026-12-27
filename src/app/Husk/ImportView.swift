@@ -9,7 +9,6 @@ struct ImportView: View {
     @State private var link = ""
     @State private var askingLink = false
     @State private var dropping = false
-    @State private var selectingFiles = false
 
     var body: some View {
         NavigationStack {
@@ -39,16 +38,6 @@ struct ImportView: View {
             .navigationTitle("Import APK")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .fileImporter(isPresented: $selectingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls):
-                    guard !urls.isEmpty else { return }
-                    IncomingFiles.shared.receive(urls)
-                    dismiss()
-                case .failure(let error):
-                    HuskLog.log("ui", "APK picker failed: \(error.localizedDescription)")
-                }
-            }
             .alert("Download From a Link", isPresented: $askingLink) {
                 TextField("https://…", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Download") {
@@ -71,7 +60,13 @@ struct ImportView: View {
             Text(UIDevice.current.userInterfaceIdiom == .pad ? "Drop an APK file here" : "Pick an APK from Files")
                 .font(.system(size: 15)).foregroundStyle(Console.textDim)
             if UIDevice.current.userInterfaceIdiom == .pad { Text("or").font(.system(size: 13)).foregroundStyle(Console.textDim) }
-            Button { selectingFiles = true } label: {
+            Button {
+                // UIKit picker, asking for copies: SwiftUI's .fileImporter can leave the Open button doing nothing.
+                HuskFilePicker.present(asCopy: true, onPick: { urls in
+                    IncomingFiles.shared.receive(urls)
+                    dismiss()
+                }, onFail: { HuskLog.log("ui", "APK picker failed: \($0)") })
+            } label: {
                 Text("Select File").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 28).frame(height: 44)
                     .background(Console.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
