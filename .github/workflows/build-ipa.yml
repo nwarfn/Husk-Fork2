@@ -10,6 +10,10 @@ on:
       - "patches/**"
       - ".github/workflows/build-ipa.yml"
 
+concurrency:
+  group: husk-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -29,18 +33,39 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      # Keep compiled iOS libraries and downloaded source archives between runs.
+      # The exact key changes when the native build scripts or patches change,
+      # so cached build stamps are never reused with a different build recipe.
+      - name: Restore native build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/ios-arm64
+            build/stamps
+            third_party/build
+            third_party/sources
+            third_party/gpu
+            src/rppairing-ios/target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-husk-native-${{ hashFiles('scripts/**', 'patches/**', 'src/rppairing-ios/Cargo.lock') }}
+
       - name: Install native build dependencies
         run: |
-          brew update
           brew install autoconf automake cmake gettext libtool meson ninja pkg-config xcodegen nasm yasm rust
 
       - name: Install Rust iOS target
         run: rustup target add aarch64-apple-ios
 
+      - name: Show build machine
+        run: |
+          echo "CPU cores: $(sysctl -n hw.ncpu)"
+          xcodebuild -version
+          rustc --version
+
       - name: Build Husk and package IPA
         env:
           HUSK_KERNARIUM: "0"
-          JOBS: "3"
         run: |
           chmod +x scripts/*.sh
           ./scripts/ci_build.sh "$GITHUB_WORKSPACE/build/Husk.ipa"
