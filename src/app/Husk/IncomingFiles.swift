@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 /// APKs handed to Husk from another app: the share sheet's "Husk" (or "Copy to Husk"), or "Open in Husk" from Files.
@@ -19,6 +20,32 @@ final class IncomingFiles: ObservableObject {
 
     private var gathering: [URL] = []
     private var gatherTask: Task<Void, Never>?
+
+    /// A way in that needs no file picker: whatever is put in Husk's "Import" folder (in the Files app) is taken in
+    /// when Husk starts or comes back to the front.
+    nonisolated static var importFolder: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Import", isDirectory: true)
+    }
+
+    private init() {
+        try? FileManager.default.createDirectory(at: Self.importFolder, withIntermediateDirectories: true)
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in IncomingFiles.shared.scanImportFolder() }
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            self.scanImportFolder()
+        }
+    }
+
+    func scanImportFolder() {
+        guard preparing == nil else { return }
+        let items = (try? FileManager.default.contentsOfDirectory(at: Self.importFolder, includingPropertiesForKeys: nil,
+                                                                  options: [.skipsHiddenFiles])) ?? []
+        let found = items.filter { Self.extensions.contains($0.pathExtension.lowercased()) }
+        HuskLog.log("ui", "import folder: \(items.count) item(s), \(found.count) to take in")
+        if !found.isEmpty { receive(found) }
+    }
 
     /// Where copies wait. Emptied when Husk starts, so nothing left over takes up space.
     nonisolated static var folder: URL {
@@ -210,7 +237,7 @@ final class IncomingFiles: ObservableObject {
                     try FileManager.default.copyItem(at: url, to: copy)
                     copies.append(copy)
                     // iOS's own copy (Documents/Inbox) is no use once Husk has one.
-                    if url.path.contains("/Documents/Inbox/") { try? FileManager.default.removeItem(at: url) }
+                    if url.path.contains("/Documents/Inbox/") || url.path.contains("/Documents/Import/") { try? FileManager.default.removeItem(at: url) }
                     HuskLog.log("ui", "took in \(url.lastPathComponent)")
                 } catch {
                     HuskLog.log("ui", "could not take in \(url.lastPathComponent): \(error.localizedDescription)")
