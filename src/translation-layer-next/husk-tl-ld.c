@@ -3014,6 +3014,19 @@ static tl_lib *load_locked(const char *name, int depth, bool system)
     }
     if (!got && system && strchr(name, '/')) got = fetch_from_file(name, &file, &flen);
     if (!got) system = got = fetch_from_dirs(name, false, &file, &flen);
+    /* Some APKs arrive without the NDK's C++ runtime (it was in a split that is not here): use the copy Husk carries. */
+    if (!got && !strcmp(base_name(name), "libc++_shared.so")) {
+        char exe[1024]; uint32_t n = sizeof(exe);
+        char *sl = _NSGetExecutablePath(exe, &n) == 0 ? strrchr(exe, '/') : NULL;
+        if (sl) {
+            char path[1100];
+            *sl = 0;
+            snprintf(path, sizeof(path), "%s/libc++_shared.so", exe);
+            system = false;
+            got = fetch_from_file(path, &file, &flen);
+            if (got) tl_log_line("ld: libc++_shared.so is not in the APK; using Husk's own copy");
+        }
+    }
     if (!got) {
         tl_log_line("ld: %s is not in the APK and is not a system library", name);
         return NULL;
