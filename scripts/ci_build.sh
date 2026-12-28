@@ -13,6 +13,18 @@ step() { printf '\n\033[1;34m##### %s\033[0m\n' "$*"; }
 # Newer Xcode ships without the Metal compiler; ANGLE and the app both need it, cached or not.
 if [ -n "${CI:-}" ]; then xcodebuild -downloadComponent MetalToolchain; fi
 
+# Android's C++ runtime, carried inside the app for APKs that lack it (see husk-tl-ld.c).
+if [ -n "${CI:-}" ]; then
+    NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+    if [ ! -d "$NDK" ]; then
+        brew install --cask android-ndk
+        NDK="$(brew --prefix)/share/android-ndk"
+    fi
+    CXX="$(find -L "$NDK" -path '*aarch64-linux-android/libc++_shared.so' -print -quit)"
+    [ -n "$CXX" ] || { echo "libc++_shared.so not found in $NDK"; exit 1; }
+    cp "$CXX" src/app/Husk/Resources/libc++_shared.so
+fi
+
 step "fetch sources"
 ./scripts/fetch_sources.sh
 
