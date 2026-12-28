@@ -18,6 +18,8 @@ step "dependencies: libffi glib pixman libucontext libslirp"
 
 if [ ! -f build/ios-arm64/sysroot/lib/libANGLE-shared.dylib ]; then
     step "ANGLE (EGL/GLES over Metal)"
+    # Newer Xcode ships without the Metal compiler; ANGLE needs it.
+    if [ -n "${CI:-}" ]; then xcodebuild -downloadComponent MetalToolchain; fi
     ./scripts/build_angle_ios.sh
 fi
 
