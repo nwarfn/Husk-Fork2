@@ -14,7 +14,9 @@ final class IncomingFiles: ObservableObject {
     static let shared = IncomingFiles()
 
     /// Files waiting for the person to say where they go.
-    @Published var waiting: [URL] = []
+    @Published var waiting: [URL] = [] {
+        didSet { if oldValue.isEmpty && !waiting.isEmpty { askWithAlert() } }
+    }
     /// Files meant for Android, held until Android is up to take them.
     @Published private(set) var forAndroid: [URL] = []
 
@@ -35,6 +37,31 @@ final class IncomingFiles: ObservableObject {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             self.scanImportFolder()
+        }
+    }
+
+    /// The question as a plain system alert, put on top of whatever is in front, in case the SwiftUI sheet never appears.
+    private func askWithAlert() {
+        Task { @MainActor in
+            // Give the screen time to be there, and try again while it is not.
+            for _ in 0..<10 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !self.waiting.isEmpty else { return }
+                guard let top = HuskTop.controller(), top.viewIfLoaded?.window != nil, !top.isBeingPresented else { continue }
+                let name = self.waiting.count == 1 ? self.waiting[0].lastPathComponent : "\(self.waiting.count) files"
+                let alert = UIAlertController(title: "Add to Husk", message: name, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "Translation Layer", style: .default) { _ in
+                    self.sendToTranslationLayer()
+                })
+                alert.addAction(UIAlertAction(title: "Android", style: .default) { _ in
+                    self.sendToAndroid()
+                })
+                alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in self.discard() })
+                HuskLog.log("ui", "asking where \(name) goes with an alert over \(type(of: top))")
+                top.present(alert, animated: true)
+                return
+            }
+            HuskLog.log("ui", "no screen to ask on; files are still waiting")
         }
     }
 
