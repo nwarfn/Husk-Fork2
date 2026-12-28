@@ -10,6 +10,9 @@ cd "$HUSK_ROOT"
 
 step() { printf '\n\033[1;34m##### %s\033[0m\n' "$*"; }
 
+# Newer Xcode ships without the Metal compiler; ANGLE and the app both need it, cached or not.
+if [ -n "${CI:-}" ]; then xcodebuild -downloadComponent MetalToolchain; fi
+
 step "fetch sources"
 ./scripts/fetch_sources.sh
 
@@ -18,8 +21,6 @@ step "dependencies: libffi glib pixman libucontext libslirp"
 
 if [ ! -f build/ios-arm64/sysroot/lib/libANGLE-shared.dylib ]; then
     step "ANGLE (EGL/GLES over Metal)"
-    # Newer Xcode ships without the Metal compiler; ANGLE needs it.
-    if [ -n "${CI:-}" ]; then xcodebuild -downloadComponent MetalToolchain; fi
     ./scripts/build_angle_ios.sh
 fi
 
