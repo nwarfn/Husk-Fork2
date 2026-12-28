@@ -86,8 +86,10 @@ enum LibraryRoute: Hashable {
 
     /// Pick APKs or bundles; Husk then asks where they go.
     func addSomething() {
-        // .folder too: a PS4 game is an extracted folder
-        HuskFilePicker.present(types: [.item, .folder]) { urls in IncomingFiles.shared.receive(urls) }
+        // Ask for copies: on certificate-signed installs the Open button can otherwise do nothing.
+        // Files only; this build has no PS4 layer, so there are no game folders to pick.
+        HuskFilePicker.present(types: [.item], asCopy: true, onPick: { urls in IncomingFiles.shared.receive(urls) },
+                               onFail: { AndroidHost.shared.say("Import failed", $0, good: false) })
     }
 }
 
